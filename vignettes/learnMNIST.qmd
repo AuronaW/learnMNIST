@@ -29,3 +29,51 @@ par(mfrow=c(4,4), mar=c(3,2,2,2))
 tail(order(predict(m1, type="response")), 16) -> inds
 for (i in 1:16)image(im1 <- matrix(allm$train$images[inds[i],], 28)[,28:1])
 ```
+
+```{r new_chk}
+library(caret)
+library(dslabs)
+if (!exists("allm")) allm = read_mnist()
+str(allm)
+library(irlba)
+pca = prcomp_irlba(allm$train$images*1.0, 5)
+pairs(pca$x[,1:5], pch=".", col=factor(allm$train$labels))
+library(cluster)
+cl1 = kmeans(pca$x, 10)
+table(cl1$cluster-1, allm$train$labels)
+
+mydf = data.frame(y = ifelse(allm$train$labels==4, 1, 0), pca$x)
+m1 = glm(y ~ PC1, data=mydf, family="binomial")
+summary(m1)
+m2 = glm(y ~ PC1 + PC2, data=mydf, family="binomial")
+summary(m2)
+m3 = glm(y ~ PC1 + PC2 + PC3, data=mydf, family="binomial")
+summary(m3)
+m4 = glm(y ~ PC1 + PC2 + PC3 + PC4, data=mydf, family="binomial")
+summary(m4)
+m5 = glm(y ~ PC1 + PC2 + PC3 + PC4 + PC5, data=mydf, family="binomial")
+summary(m5)
+
+par(mfrow=c(2,3))
+boxplot(split(predict(m1, type="response"), mydf$y), main="PC1", ylim=c(0,1))
+boxplot(split(predict(m2, type="response"), mydf$y), main="PC1 + PC2", ylim=c(0,1))
+boxplot(split(predict(m3, type="response"), mydf$y), main="PC1 + PC2 + PC3", ylim=c(0,1))
+boxplot(split(predict(m4, type="response"), mydf$y), main="PC1 + PC2 + PC3 + PC4", ylim=c(0,1))
+boxplot(split(predict(m5, type="response"), mydf$y), main="PC1 + PC2 + PC3 + PC4 + PC5", ylim=c(0,1))
+
+library(pROC)
+testpcs <- predict(pca, newdata=allm$test$images * 1.0)
+testdf <- data.frame(
+  y = ifelse(allm$test$labels == 4, 1, 0),
+  testpcs
+)
+models <- list(m1, m2, m3, m4, m5)
+auc_values <- sapply(models, function(mod) {
+  pred <- predict(mod, newdata=testdf, type="response")
+  as.numeric(auc(testdf$y, pred))
+})
+auc_values
+plot(1:5, auc_values, type="b",
+     xlab="# of PCs", ylab="Test AUC",
+     main="Discrimination ability by # of PCs")
+```
